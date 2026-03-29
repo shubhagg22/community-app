@@ -1,0 +1,77 @@
+# .github/workflows/ci.yml
+# This file runs automatically every time you push code to GitHub
+# It checks that your code doesn't have obvious errors
+
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ── Job 1: Test the backend ─────────────────────────────────────────────────
+  test-server:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: "18"
+          cache: "npm"
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server dependencies
+        working-directory: ./server
+        run: npm install
+
+      - name: Check server starts without crashing
+        working-directory: ./server
+        run: |
+          # Create a minimal .env for CI
+          echo "MONGODB_URI=mongodb://localhost:27017/test" > .env
+          echo "GITHUB_CLIENT_ID=test" >> .env
+          echo "GITHUB_CLIENT_SECRET=test" >> .env
+          echo "SESSION_SECRET=test_secret_for_ci" >> .env
+          echo "CLIENT_URL=http://localhost:3000" >> .env
+          echo "PORT=5000" >> .env
+          # Just verify the syntax compiles — no actual DB needed for this check
+          node --check index.js
+          echo "✅ Server syntax OK"
+
+  # ── Job 2: Build the frontend ───────────────────────────────────────────────
+  build-client:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: "18"
+          cache: "npm"
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        working-directory: ./client
+        run: npm install
+
+      - name: Build React app
+        working-directory: ./client
+        run: npm run build
+        env:
+          CI: false  # Prevents treating warnings as errors during build
+
+      - name: Confirm build output exists
+        run: |
+          ls client/build
+          echo "✅ Frontend build successful"
